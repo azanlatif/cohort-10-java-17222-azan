@@ -22,7 +22,10 @@ const Login = () => {
         }
         setIsSubmitting(true);
         try {
-            const data = { email, password };
+            const trimmedIdentifier = email.trim();
+            const data = trimmedIdentifier.includes("@")
+                ? { email: trimmedIdentifier, password }
+                : { phone: trimmedIdentifier, password };
             const response = await AuthServices.loginUser(data)
             const token = response.data?.token;
             const userName = response.data?.user?.name || response.data?.name;
@@ -66,7 +69,7 @@ const Login = () => {
                     <div>
                         <input
                             type="text"
-                            placeholder="Email"
+                            placeholder="Email or Phone Number"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-gray-500 text-gray-700"

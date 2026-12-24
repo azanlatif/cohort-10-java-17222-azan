@@ -1,6 +1,8 @@
 package com.tenpearls.contactmanagement.controller;
 
 import com.tenpearls.contactmanagement.model.Contact;
+import com.tenpearls.contactmanagement.model.ContactEmail;
+import com.tenpearls.contactmanagement.model.ContactPhone;
 import com.tenpearls.contactmanagement.model.User;
 import com.tenpearls.contactmanagement.services.ContactService;
 import com.tenpearls.contactmanagement.services.UserService;
@@ -14,7 +16,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -53,49 +57,14 @@ public class ContactsController {
 
             contact.setId(null);
 
-            if (contact.getName() == null || contact.getName().trim().isEmpty() ||
-                    contact.getPhone() == null || contact.getPhone().trim().isEmpty()
-            ) {
+            String validationError = validateAndNormalizeContact(contact);
+            if (validationError != null) {
                 response.put("status", "error");
-                response.put("message", "Name and phone number are required");
+                response.put("message", validationError);
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            // Trim values so length checks match persisted values
-            contact.setName(contact.getName().trim());
-            contact.setPhone(contact.getPhone().trim());
-            if (contact.getEmail() != null) {
-                contact.setEmail(contact.getEmail().trim());
-            }
-            if (contact.getAddress() != null) {
-                contact.setAddress(contact.getAddress().trim());
-            }
-
-            if (contact.getName().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Name must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (contact.getPhone().length() > 20) {
-                response.put("status", "error");
-                response.put("message", "Phone must not exceed 20 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (contact.getEmail() != null && contact.getEmail().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Email must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (contact.getAddress() != null && contact.getAddress().length() > 255) {
-                response.put("status", "error");
-                response.put("message", "Address must not exceed 255 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = userService.getByIdentifier(authentication.getName().trim());
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -149,48 +118,14 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            if (updatedContact.getName() == null || updatedContact.getName().trim().isEmpty() ||
-                    updatedContact.getPhone() == null || updatedContact.getPhone().trim().isEmpty()
-            ) {
+            String validationError = validateAndNormalizeContact(updatedContact);
+            if (validationError != null) {
                 response.put("status", "error");
-                response.put("message", "Name and phone number are required");
+                response.put("message", validationError);
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            updatedContact.setName(updatedContact.getName().trim());
-            updatedContact.setPhone(updatedContact.getPhone().trim());
-            if (updatedContact.getEmail() != null) {
-                updatedContact.setEmail(updatedContact.getEmail().trim());
-            }
-            if (updatedContact.getAddress() != null) {
-                updatedContact.setAddress(updatedContact.getAddress().trim());
-            }
-
-            if (updatedContact.getName().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Name must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (updatedContact.getPhone().length() > 20) {
-                response.put("status", "error");
-                response.put("message", "Phone must not exceed 20 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (updatedContact.getEmail() != null && updatedContact.getEmail().length() > 100) {
-                response.put("status", "error");
-                response.put("message", "Email must not exceed 100 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            if (updatedContact.getAddress() != null && updatedContact.getAddress().length() > 255) {
-                response.put("status", "error");
-                response.put("message", "Address must not exceed 255 characters");
-                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-            }
-
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = userService.getByIdentifier(authentication.getName().trim());
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -215,8 +150,13 @@ public class ContactsController {
             }
 
             existing.setName(updatedContact.getName());
+            existing.setFirstName(updatedContact.getFirstName());
+            existing.setLastName(updatedContact.getLastName());
+            existing.setTitle(updatedContact.getTitle());
             existing.setPhone(updatedContact.getPhone());
             existing.setEmail(updatedContact.getEmail());
+            existing.setEmails(new ArrayList<>(updatedContact.getEmails()));
+            existing.setPhones(new ArrayList<>(updatedContact.getPhones()));
             existing.setAddress(updatedContact.getAddress());
 
             Contact savedContact = contactService.updateContact(existing);
@@ -248,7 +188,7 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = userService.getByIdentifier(authentication.getName().trim());
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -296,7 +236,7 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = userService.getByIdentifier(authentication.getName().trim());
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -332,7 +272,7 @@ public class ContactsController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            Optional<User> owner = userService.getByEmail(authentication.getName().trim());
+            Optional<User> owner = userService.getByIdentifier(authentication.getName().trim());
             if (owner.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -353,8 +293,109 @@ public class ContactsController {
         }
     }
 
+    private String validateAndNormalizeContact(Contact contact) {
+        String firstName = trimToNull(contact.getFirstName());
+        String lastName = trimToNull(contact.getLastName());
+        String title = trimToNull(contact.getTitle());
+        String name = trimToNull(contact.getName());
+        String email = trimToNull(contact.getEmail());
+        String phone = trimToNull(contact.getPhone());
+        String address = trimToNull(contact.getAddress());
 
-    
+        if (firstName != null || lastName != null) {
+            name = ((firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "")).trim();
+        } else if (name != null) {
+            int spaceIndex = name.indexOf(' ');
+            if (spaceIndex > 0) {
+                firstName = name.substring(0, spaceIndex).trim();
+                lastName = trimToNull(name.substring(spaceIndex + 1));
+            } else {
+                firstName = name;
+            }
+        }
+
+        List<ContactEmail> cleanEmails = new ArrayList<>();
+        if (contact.getEmails() != null) {
+            for (ContactEmail entry : contact.getEmails()) {
+                if (entry == null) continue;
+                String value = trimToNull(entry.getEmail());
+                if (value == null) continue;
+                String label = trimToNull(entry.getLabel());
+                if (label == null) label = "Personal";
+                if (label.length() > 30) return "Email label must not exceed 30 characters";
+                if (value.length() > 100) return "Email must not exceed 100 characters";
+                cleanEmails.add(new ContactEmail(label, value));
+            }
+        }
+        if (cleanEmails.isEmpty() && email != null) {
+            cleanEmails.add(new ContactEmail("Personal", email));
+        }
+        if (!cleanEmails.isEmpty()) {
+            email = cleanEmails.get(0).getEmail();
+        }
+
+        List<ContactPhone> cleanPhones = new ArrayList<>();
+        if (contact.getPhones() != null) {
+            for (ContactPhone entry : contact.getPhones()) {
+                if (entry == null) continue;
+                String value = trimToNull(entry.getPhone());
+                if (value == null) continue;
+                String label = trimToNull(entry.getLabel());
+                if (label == null) label = "Personal";
+                if (label.length() > 30) return "Phone label must not exceed 30 characters";
+                if (value.length() > 20) return "Phone must not exceed 20 characters";
+                cleanPhones.add(new ContactPhone(label, value));
+            }
+        }
+        if (cleanPhones.isEmpty() && phone != null) {
+            cleanPhones.add(new ContactPhone("Personal", phone));
+        }
+        if (!cleanPhones.isEmpty()) {
+            phone = cleanPhones.get(0).getPhone();
+        }
+
+        if (name == null || phone == null) {
+            return "Name and phone number are required";
+        }
+        if (firstName != null && firstName.length() > 50) {
+            return "First name must not exceed 50 characters";
+        }
+        if (lastName != null && lastName.length() > 50) {
+            return "Last name must not exceed 50 characters";
+        }
+        if (title != null && title.length() > 100) {
+            return "Title must not exceed 100 characters";
+        }
+        if (name.length() > 100) {
+            return "Name must not exceed 100 characters";
+        }
+        if (phone.length() > 20) {
+            return "Phone must not exceed 20 characters";
+        }
+        if (email != null && email.length() > 100) {
+            return "Email must not exceed 100 characters";
+        }
+        if (address != null && address.length() > 255) {
+            return "Address must not exceed 255 characters";
+        }
+
+        contact.setName(name);
+        contact.setFirstName(firstName);
+        contact.setLastName(lastName);
+        contact.setTitle(title);
+        contact.setEmail(email);
+        contact.setPhone(phone);
+        contact.setEmails(cleanEmails);
+        contact.setPhones(cleanPhones);
+        contact.setAddress(address);
+        return null;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
 
 }
 

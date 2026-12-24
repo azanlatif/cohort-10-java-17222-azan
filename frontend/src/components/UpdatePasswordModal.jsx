@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import AuthServices from '../Services/AuthService';
-import { getToken } from '../Utils/auth';
+import useAuthStore from '../store/useAuthStore';
+import { clearAuthSession, getToken } from '../Utils/auth';
 import { getErrorMessage } from '../Utils/ErrorMessage';
 
 const FOCUSABLE_SELECTOR =
@@ -9,6 +11,8 @@ const FOCUSABLE_SELECTOR =
 const REQUEST_TIMEOUT_MS = 15000;
 
 const UpdatePasswordModal = ({ isOpen, onClose }) => {
+  const navigate = useNavigate();
+  const clearUser = useAuthStore((state) => state.clearUser);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -159,8 +163,24 @@ const UpdatePasswordModal = ({ isOpen, onClose }) => {
           },
         }
       );
-      toast.success(response.data?.message || 'Password updated successfully');
+      let cleared = false;
+      try {
+        clearUser();
+        cleared = clearAuthSession();
+      } catch {
+        cleared = clearAuthSession();
+      }
       resetAndClose();
+      if (cleared) {
+        toast.success(
+          `${response.data?.message || 'Password updated successfully'}. Please log in again.`
+        );
+      } else {
+        toast.error(
+          'Password updated, but local session data could not be cleared. Please log in again.'
+        );
+      }
+      navigate('/login', { replace: true });
     } catch (error) {
       if (error.code === 'ERR_CANCELED' || error.name === 'CanceledError') {
         if (abortReasonRef.current === 'timeout') {

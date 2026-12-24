@@ -105,6 +105,13 @@ const Profile = () => {
                 </span>
               </div>
 
+              <div className="flex justify-between items-center py-3 border-b border-slate-100">
+                <span className="text-sm font-medium text-slate-500">Phone Number</span>
+                <span className="text-sm font-semibold text-slate-900">
+                  {displayedUser?.phone || 'N/A'}
+                </span>
+              </div>
+
               <div className="flex justify-between items-center py-3">
                 <span className="text-sm font-medium text-slate-500">Registered On</span>
                 <span className="text-sm font-semibold text-slate-900">

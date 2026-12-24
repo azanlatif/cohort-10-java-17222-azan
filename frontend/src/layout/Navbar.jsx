@@ -41,6 +41,9 @@ const Navbar = ({ handleLogout }) => {
         <NavLink to="/home" className={navLinkClass}>
           Dashboard
         </NavLink>
+        <NavLink to="/contacts" className={navLinkClass}>
+          Contacts
+        </NavLink>
         <NavLink to="/profile" className={navLinkClass}>
           Profile
         </NavLink>

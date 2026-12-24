@@ -204,4 +204,41 @@ class JwtAuthenticationIntegrationTests {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void registerAndLoginWithPhoneNumberWorksForProfileAndContacts() throws Exception {
+        mockMvc.perform(post("/user/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Phone User","phone":"+923001234567","password":"password123"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.phone").value("+923001234567"));
+
+        MvcResult loginResult = mockMvc.perform(post("/user/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"phone":"+923001234567","password":"password123"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isString())
+                .andExpect(jsonPath("$.user.phone").value("+923001234567"))
+                .andReturn();
+
+        String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.token");
+
+        mockMvc.perform(get("/user/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.name").value("Phone User"))
+                .andExpect(jsonPath("$.user.phone").value("+923001234567"));
+
+        mockMvc.perform(post("/api/contact/create")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Saved Friend","phone":"03009998888"}
+                                """))
+                .andExpect(status().isCreated());
+    }
 }

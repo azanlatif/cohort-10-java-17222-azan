@@ -28,6 +28,19 @@ public class UserService {
         return userRepository.findByEmail(email);
     }
 
+    public Optional<User> getByPhone(String phone) {
+        return userRepository.findByPhone(phone);
+    }
+
+    public Optional<User> getByIdentifier(String identifier) {
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        String trimmed = identifier.trim();
+        return userRepository.findByEmail(trimmed)
+                .or(() -> userRepository.findByPhone(trimmed));
+    }
+
     public boolean verifyPassword(String rawPassword, String storedPasswordHash) {
         return storedPasswordHash != null
                 && passwordEncoder.matches(rawPassword, storedPasswordHash);

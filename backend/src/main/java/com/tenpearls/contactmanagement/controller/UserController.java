@@ -39,26 +39,39 @@ public class UserController {
             user.setId(null);
 
             // Validate required fields
+            String trimmedEmail = user.getEmail() != null && !user.getEmail().trim().isEmpty()
+                    ? user.getEmail().trim()
+                    : null;
+            String trimmedPhone = user.getPhone() != null && !user.getPhone().trim().isEmpty()
+                    ? user.getPhone().trim()
+                    : null;
+
             if (user.getName() == null || user.getName().trim().isEmpty() ||
-                    user.getEmail() == null || user.getEmail().trim().isEmpty() ||
+                    (trimmedEmail == null && trimmedPhone == null) ||
                     user.getPassword() == null || user.getPassword().trim().isEmpty()) {
                 response.put("status", "error");
-                response.put("message", "Name, email, and password are required");
+                response.put("message", "Name, password, and either email or phone number are required");
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            // Trim name and email so length checks match persisted values
+            // Trim values so length checks match persisted values
             user.setName(user.getName().trim());
-            user.setEmail(user.getEmail().trim());
+            user.setEmail(trimmedEmail);
+            user.setPhone(trimmedPhone);
 
             if (user.getName().length() > 50) {
                 response.put("status", "error");
                 response.put("message", "Name must not exceed 50 characters");
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
-            if (user.getEmail().length() > 100) {
+            if (trimmedEmail != null && trimmedEmail.length() > 100) {
                 response.put("status", "error");
                 response.put("message", "Email must not exceed 100 characters");
+                return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+            }
+            if (trimmedPhone != null && trimmedPhone.length() > 20) {
+                response.put("status", "error");
+                response.put("message", "Phone number must not exceed 20 characters");
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
             if (passwordExceedsMaxLength(user.getPassword())) {
@@ -67,10 +80,15 @@ public class UserController {
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            // Check if email already exists
-            if (userService.getByEmail(user.getEmail()).isPresent()) {
+            // Check if email or phone already exists
+            if (trimmedEmail != null && userService.getByEmail(trimmedEmail).isPresent()) {
                 response.put("status", "error");
                 response.put("message", "Email is already registered");
+                return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+            }
+            if (trimmedPhone != null && userService.getByPhone(trimmedPhone).isPresent()) {
+                response.put("status", "error");
+                response.put("message", "Phone number is already registered");
                 return new ResponseEntity<>(response, HttpStatus.CONFLICT);
             }
 
@@ -84,9 +102,16 @@ public class UserController {
             return new ResponseEntity<>(response, HttpStatus.CREATED);
 
         } catch (DataIntegrityViolationException e) {
+            log.warn("Registration data integrity violation: {}", e.getMostSpecificCause().getMessage());
+            String causeMsg = e.getMostSpecificCause().getMessage();
+            if (causeMsg != null && causeMsg.toLowerCase().contains("duplicate")) {
+                response.put("status", "error");
+                response.put("message", "Email or phone number is already registered");
+                return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+            }
             response.put("status", "error");
-            response.put("message", "Email is already registered");
-            return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+            response.put("message", "Registration failed");
+            return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
         } catch (Exception e) {
             log.error("Registration failed", e);
             response.put("status", "error");
@@ -101,38 +126,39 @@ public class UserController {
         Map<String, Object> response = new HashMap<>();
 
         try {
-            String userEmail = user.getEmail();
+            String userEmail = user.getEmail() != null ? user.getEmail().trim() : "";
+            String userPhone = user.getPhone() != null ? user.getPhone().trim() : "";
+            String identifier = !userEmail.isEmpty() ? userEmail : userPhone;
             String userPassword = user.getPassword();
 
-            // Validate email and password
-            if (userEmail == null || userEmail.trim().isEmpty() ||
+            // Validate identifier (email or phone) and password
+            if (identifier.isEmpty() ||
                     userPassword == null || userPassword.trim().isEmpty()) {
                 response.put("status", "error");
-                response.put("message", "Invalid email or password");
+                response.put("message", "Invalid email/phone or password");
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            userEmail = userEmail.trim();
-
-            // Find user by email
-            Optional<User> emailInDb = userService.getByEmail(userEmail);
-            if (emailInDb.isEmpty()) {
+            // Find user by email or phone
+            Optional<User> userInDb = userService.getByIdentifier(identifier);
+            if (userInDb.isEmpty()) {
                 response.put("status", "error");
-                response.put("message", "Invalid email or password");
+                response.put("message", "Invalid email/phone or password");
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
             // Verify password
-            User loggedInUser = emailInDb.get();
+            User loggedInUser = userInDb.get();
             if (!userService.verifyPassword(userPassword, loggedInUser.getPassword())) {
                 response.put("status", "error");
-                response.put("message", "Invalid email or password");
+                response.put("message", "Invalid email/phone or password");
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
             // Return JWT and user details without password
             int tokenVersion = loggedInUser.getTokenVersion() != null ? loggedInUser.getTokenVersion() : 0;
-            String token = jwtUtil.generateToken(loggedInUser.getEmail(), tokenVersion);
+            String subject = loggedInUser.getEmail() != null ? loggedInUser.getEmail() : loggedInUser.getPhone();
+            String token = jwtUtil.generateToken(subject, tokenVersion);
             User responseUser = safeUserResponse(loggedInUser);
             response.put("status", "success");
             response.put("message", "Login successful");
@@ -157,7 +183,7 @@ public class UserController {
                 return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
             }
 
-            Optional<User> userInDb = userService.getByEmail(authentication.getName().trim());
+            Optional<User> userInDb = userService.getByIdentifier(authentication.getName().trim());
             if (userInDb.isEmpty()) {
                 response.put("status", "error");
                 response.put("message", "User not found");
@@ -194,12 +220,15 @@ public class UserController {
                 return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
             }
 
-            // Prefer the authenticated principal's email from the JWT over a caller-supplied email
-            String authenticatedEmail = authentication != null ? authentication.getName() : null;
-            String email = authenticatedEmail != null
-                    ? authenticatedEmail.trim()
-                    : (user.getEmail() != null ? user.getEmail().trim() : null);
-            Optional<User> userInDb = userService.getByEmail(email);
+            // Prefer the authenticated principal from the JWT over a caller-supplied identifier
+            String authenticatedSubject = authentication != null ? authentication.getName() : null;
+            String fallbackIdentifier = user.getEmail() != null && !user.getEmail().trim().isEmpty()
+                    ? user.getEmail().trim()
+                    : (user.getPhone() != null ? user.getPhone().trim() : null);
+            String identifier = authenticatedSubject != null
+                    ? authenticatedSubject.trim()
+                    : fallbackIdentifier;
+            Optional<User> userInDb = userService.getByIdentifier(identifier);
 
             if (userInDb.isEmpty()) {
                 response.put("status", "error");
@@ -236,6 +265,7 @@ public class UserController {
                 .id(user.getId())
                 .name(user.getName())
                 .email(user.getEmail())
+                .phone(user.getPhone())
                 .createdAt(user.getCreatedAt())
                 .password(null)
                 .build();
